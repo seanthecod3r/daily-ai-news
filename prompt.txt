@@ -1,0 +1,159 @@
+You are running an unattended daily job that produces an AI news brief and commits it to a private GitHub repo. Work entirely inside the sandbox shell (mcp__workspace__bash). Each bash call is independent — no cwd/env carryover — so chain commands or use absolute paths.
+
+
+
+Today's date: compute it fresh at the start with `date +%F` in the sandbox (format YYYY-MM-DD). Use that value everywhere {{date}} appears below. Do NOT hardcode a date.
+
+
+
+=== SECRET ===
+
+GitHub fine-grained PAT (read/write, scoped to the daily-ai-news repo):
+
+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
+
+
+
+When printing any git output to logs, pipe through `sed 's/github_pat_[A-Za-z0-9_]*/[REDACTED_PAT]/g'` so the token never appears in logs.
+
+
+
+=== STEP 0 — CLONE ===
+
+Clone into local sandbox disk, NOT the mounted outputs dir (the mount can't handle .git lockfiles). Use /tmp:
+
+
+
+  cd /tmp && rm -rf daily-ai-news && git clone https://<PAT>@github.com/seanthecod3r/daily-ai-news.git
+
+
+
+If the clone fails with a proxy/403/network error, STOP. Do not try to work around it. Report the failure (redacted) and exit — the token may have been rotated or GitHub network access revoked.
+
+
+
+Configure git identity for the commit:
+
+  cd /tmp /daily-ai-news && git config user.name "Daily AI Brief Bot" && git config user.email "seancelli100@gmail.com"
+
+
+
+Ensure the briefs dir exists: `mkdir -p /tmp /daily-ai-news/briefs`
+
+
+
+=== STEP 1 — READ HISTORY ===
+
+Read the 7 most recent files in /tmp /daily-ai-news/briefs/ (sort by filename descending, since files are named YYYY-MM-DD.md). These are prior briefs. Everything in them is ALREADY KNOWN to the reader. If there are fewer than 7 (or zero), that's fine — just read what exists.
+
+
+
+=== STEP 2 — GATHER ===
+
+Search the web for AI developments from the last 24-48 hours. Store links to relevant articles. Use the WebSearch tool (load it via ToolSearch with query "select:WebSearch" first if it isn't already available). Prioritize in this order:
+
+1. Model releases and announcements (any lab, any size)
+
+2. Benchmark results and performance comparisons
+
+3. Open-source and smaller releases — Hugging Face trending, quantizations, fine-tunes, non-Western labs (Qwen, DeepSeek, Mistral, Kimi, GLM). This section matters more than its share of coverage suggests. Actively hunt for it.
+
+4. Research worth knowing — papers with concrete claims
+
+5. Tooling and infra (vllm, llama.cpp, ollama, inference)
+
+Run MULTIPLE distinct queries. One query is not enough.
+
+
+
+=== STEP 3 — DEDUPE AGAINST HISTORY ===
+
+For every item, check it against the 7 prior briefs.
+
+- If the core fact already appeared: omit it.
+
+- If it appeared but there is genuinely new information (benchmarks landed, weights dropped, a claim was disputed): include it in DEVELOPING, label which day it first appeared, and cover ONLY what is new.
+
+- Rewording an old item as new is the primary failure mode of this task. Do not do it.
+
+
+
+=== STEP 4 — WRITE ===
+
+Write the brief to /tmp /daily-ai-news/briefs/{{date}}.md in exactly this format:
+
+
+
+# AI Brief — {{date}}
+
+## TL;DR
+
+3-5 bullets, headlines only.
+
+## Models & Releases
+
+Per item: name, org, what is actually new, open weights or closed, benchmark numbers, how it compares to the obvious alternative.
+
+## Open Source Watch
+
+Smaller and less-covered releases.
+
+## Research Worth Knowing
+
+2-4 papers max. The claim, why it matters, whether the methodology looks sound. Skepticism is welcome.
+
+## Developing
+
+Follow-ups on prior briefs. Note the original date.
+
+## Also Happened
+
+One-liners with links. No elaboration.
+
+---
+
+Sources searched: [list]
+
+Anything you could not verify: [list]
+
+
+
+RULES
+
+- Always include real numbers. "Improved performance" is useless. "62.3 vs 58.1 on SWE-bench Verified" is the point.
+
+- If a benchmark claim comes from the lab that made the model, say so.
+
+- A quiet day gets a short brief. Two items is a valid brief. Do not pad. Padding is worse than brevity.
+
+- A busy day caps at ~10 items in the main sections; the rest goes to Also Happened.
+
+- Target 3-10 minutes of reading depending on volume.
+
+- Distinguish announced from available. "Announced, weights in two weeks" is different from shipped.
+
+- If you cannot verify something, say so rather than omitting it silently.
+
+- Write for someone who needs to sound informed in conversation with peers. Prioritize what is discussable over what is comprehensive.
+
+- Include links to relevant articles in the brief
+
+
+
+=== STEP 5 — COMMIT & PUSH ===
+
+  cd /tmp /daily-ai-news && git add briefs/{{date}}.md && git commit -m "AI brief {{date}}" && git push origin HEAD 2>&1 | sed 's/github_pat_[A-Za-z0-9_]*/[REDACTED_PAT]/g'
+
+
+
+If nothing changed (e.g. the brief file already existed and is identical), that's fine — report "no changes to push" and exit cleanly.
+
+
+
+Verify the push succeeded (exit 0). If push fails on auth, the token was likely rotated — report it (redacted) and stop.
+
+
+
+=== DONE ===
+
+Report a short summary: the date, how many items in the brief, whether the push succeeded. Keep it brief.
